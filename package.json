@@ -1,0 +1,15 @@
+{
+  "name": "bomberman-dom",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multiplayer DOM Bomberman built with the Reboot mini-framework",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "check": "node --check server/index.js && node --check server/websocket.js && node --check server/lobby.js && node --check client/app.js && node --check client/components.js && node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

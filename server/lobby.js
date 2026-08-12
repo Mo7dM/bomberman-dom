@@ -1,9 +1,13 @@
 import crypto from 'node:crypto'
+import { GameRoom } from './game.js'
 
 const MAX_PLAYERS = 4
 const MIN_PLAYERS = 2
 const WAIT_DURATION_MS = 20_000
 const COUNTDOWN_DURATION_MS = 10_000
+const MAX_CONNECTIONS = 32
+const JOIN_TIMEOUT_MS = 15_000
+const MAX_MESSAGES_PER_SECOND = 120
 
 function cleanNickname(value) {
   if (typeof value !== 'string') return ''
@@ -18,6 +22,7 @@ function cleanChat(value) {
 class Lobby {
   constructor(options = {}) {
     this.players = new Map()
+    this.sessions = new Map()
     this.phase = 'waiting'
     this.deadline = null
     this.lastBroadcastSecond = null
@@ -26,23 +31,51 @@ class Lobby {
       ? options.timer
       : setInterval(() => this.tick(), 250)
     this.chatHistory = []
+    this.game = null
   }
 
   addConnection(connection) {
+    if (this.sessions.size >= MAX_CONNECTIONS) {
+      connection.send({ type: 'error', code: 'server_busy', message: 'The server has too many open connections.' })
+      connection.close(1013, 'Server busy')
+      return null
+    }
+
     const session = {
       id: crypto.randomUUID(),
       connection,
       nickname: null,
-      lastChatAt: 0
+      lastChatAt: 0,
+      messageWindowStartedAt: this.now(),
+      messageCount: 0,
+      joinTimer: null
     }
 
     connection.onMessage(raw => this.handleMessage(session, raw))
-    connection.onClose(() => this.removePlayer(session))
+    connection.onClose(() => this.removeSession(session))
+    this.sessions.set(session.id, session)
+    session.joinTimer = setTimeout(() => {
+      if (session.nickname || !this.sessions.has(session.id)) return
+      this.sendError(session, 'join_timeout', 'A nickname was not provided in time.')
+      connection.close(1008, 'Join timeout')
+    }, JOIN_TIMEOUT_MS)
+    session.joinTimer.unref?.()
     connection.send({ type: 'connected' })
     return session
   }
 
   handleMessage(session, raw) {
+    const receivedAt = this.now()
+    if (receivedAt - session.messageWindowStartedAt >= 1000) {
+      session.messageWindowStartedAt = receivedAt
+      session.messageCount = 0
+    }
+    session.messageCount += 1
+    if (session.messageCount > MAX_MESSAGES_PER_SECOND) {
+      session.connection.close(1008, 'Message rate exceeded')
+      return
+    }
+
     let message
     try {
       message = JSON.parse(raw)
@@ -55,6 +88,17 @@ class Lobby {
       this.join(session, message.nickname)
     } else if (message.type === 'chat') {
       this.chat(session, message.text)
+    } else if (this.phase === 'started' && this.game &&
+      ['input', 'player_input', 'place_bomb'].includes(message.type)) {
+      const result = this.game.handleMessage(session.id, message)
+      if (!result.ok && ![
+        'stale_input',
+        'bomb_not_available',
+        'player_eliminated',
+        'game_not_running'
+      ].includes(result.error)) {
+        this.sendError(session, result.error, 'That game input was rejected.')
+      }
     } else {
       this.sendError(session, 'unknown_message', 'That message type is not supported.')
     }
@@ -86,6 +130,8 @@ class Lobby {
     }
 
     session.nickname = nickname
+    clearTimeout(session.joinTimer)
+    session.joinTimer = null
     this.players.set(session.id, session)
     session.connection.send({
       type: 'joined',
@@ -125,8 +171,11 @@ class Lobby {
     this.broadcast({ type: 'chat', message: chatMessage })
   }
 
-  removePlayer(session) {
+  removeSession(session) {
+    if (!this.sessions.delete(session.id)) return
+    if (session.joinTimer !== null) clearTimeout(session.joinTimer)
     if (!this.players.delete(session.id)) return
+    if (this.game) this.game.disconnectPlayer(session.id)
     this.addSystemMessage(`${session.nickname} left the lobby.`)
     this.updateLobbyTiming()
     this.broadcastState(true)
@@ -181,15 +230,23 @@ class Lobby {
     if (this.phase === 'waiting') {
       this.beginCountdown()
     } else if (this.phase === 'countdown') {
-      this.phase = 'started'
-      this.deadline = null
-      this.lastBroadcastSecond = null
-      this.broadcastState(true)
-      this.broadcast({
-        type: 'game_start',
-        players: this.publicPlayers()
-      })
+      this.startGame()
     }
+  }
+
+  startGame() {
+    if (this.phase === 'started' || this.players.size < MIN_PLAYERS) return false
+    this.phase = 'started'
+    this.deadline = null
+    this.lastBroadcastSecond = null
+    this.broadcastState(true)
+    this.broadcast({ type: 'game_start', players: this.publicPlayers() })
+    this.game = new GameRoom({
+      players: this.publicPlayers(),
+      broadcast: message => this.broadcast(message)
+    })
+    this.game.start()
+    return true
   }
 
   publicPlayers() {
@@ -245,6 +302,13 @@ class Lobby {
 
   destroy() {
     if (this.timer !== null) clearInterval(this.timer)
+    if (this.game) this.game.destroy()
+    this.sessions.forEach(session => {
+      if (session.joinTimer !== null) clearTimeout(session.joinTimer)
+      session.connection.close(1001, 'Server shutting down')
+    })
+    this.sessions.clear()
+    this.players.clear()
   }
 }
 
@@ -254,6 +318,8 @@ export {
   MIN_PLAYERS,
   WAIT_DURATION_MS,
   COUNTDOWN_DURATION_MS,
+  MAX_CONNECTIONS,
+  JOIN_TIMEOUT_MS,
   cleanNickname,
   cleanChat
 }

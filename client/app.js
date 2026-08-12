@@ -1,6 +1,7 @@
 import { mount, updateDOM, createStore, createRouter } from '../mini-framework/framework/index.js'
 import { App } from './components.js'
 import { createGameSocket } from './network.js'
+import { createGameRuntime } from './game-runtime.js'
 
 const initialLobby = {
   phase: 'waiting',
@@ -18,17 +19,32 @@ const store = createStore({
   player: null,
   lobby: initialLobby,
   messages: [],
+  game: null,
+  gameResult: null,
   error: ''
 })
 
 let currentVNode = null
 let rootElement = null
 let pendingNickname = ''
+let gameRuntime = null
 
 const router = createRouter({
-  '/': () => store.setState({ screen: 'nickname' }),
+  '/': () => {
+    const state = store.getState()
+    if (state.game && !state.gameResult) {
+      router.navigate('/game')
+      return
+    }
+    store.setState({ screen: 'nickname' })
+  },
   '/lobby': () => {
-    if (!store.getState().player) {
+    const state = store.getState()
+    if (state.game && !state.gameResult) {
+      router.navigate('/game')
+      return
+    }
+    if (!state.player) {
       router.navigate('/')
       return
     }
@@ -51,6 +67,7 @@ const gameSocket = createGameSocket({
     if (status === 'connected' && pendingNickname) {
       gameSocket.send({ type: 'join', nickname: pendingNickname })
     }
+    if (status === 'lost' && store.getState().screen === 'game') gameRuntime?.stop()
   },
   onError(error) {
     store.setState({ error, joining: false })
@@ -64,6 +81,7 @@ const gameSocket = createGameSocket({
         joining: false,
         error: ''
       })
+      gameRuntime?.setLocalPlayerId(message.player.id)
       router.navigate('/lobby')
     } else if (message.type === 'lobby_state') {
       store.setState({
@@ -78,16 +96,40 @@ const gameSocket = createGameSocket({
       const messages = store.getState().messages
       store.setState({ messages: [...messages.slice(-99), message.message] })
       requestAnimationFrame(() => {
-        const list = document.querySelector('.chat-messages')
+        const list = document.querySelector('.chat-messages, .game-chat__messages')
         if (list) list.scrollTop = list.scrollHeight
       })
     } else if (message.type === 'game_start') {
+      store.setState({ gameResult: null, error: '' })
       router.navigate('/game')
+    } else if (message.type === 'game_init') {
+      store.setState({ game: message, gameResult: null, error: '' })
+      router.navigate('/game')
+      gameRuntime?.handleMessage(message)
+    } else if (message.type === 'game_state' || message.type === 'game_event' ||
+      message.type === 'map_update' || message.type === 'block_destroyed') {
+      gameRuntime?.handleMessage(message)
+    } else if (message.type === 'game_over') {
+      gameRuntime?.handleMessage(message)
+      store.setState({
+        gameResult: {
+          winnerId: message.winnerId || null,
+          winnerNickname: message.winner?.nickname || null,
+          draw: !message.winnerId || message.reason === 'draw',
+          reason: message.reason
+        }
+      })
     } else if (message.type === 'error') {
       pendingNickname = ''
       store.setState({ error: message.message, joining: false })
     }
   }
+})
+
+gameRuntime = createGameRuntime({
+  send: message => gameSocket.send(message),
+  localPlayerId: null,
+  autoStart: false
 })
 
 const actions = {
@@ -138,4 +180,7 @@ function render() {
 
 store.subscribe(render)
 router.init()
-window.addEventListener('beforeunload', () => gameSocket.close())
+window.addEventListener('beforeunload', () => {
+  gameRuntime.destroy()
+  gameSocket.close()
+})

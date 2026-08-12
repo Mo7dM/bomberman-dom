@@ -1,30 +1,42 @@
 function createGameSocket(handlers) {
   let socket = null
-  let intentionallyClosed = false
+  let generation = 0
+  const intentionalClosures = new WeakSet()
 
   function connect() {
     if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
       return
     }
 
-    intentionallyClosed = false
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    socket = new WebSocket(`${protocol}//${window.location.host}/ws`)
+    const currentSocket = new WebSocket(`${protocol}//${window.location.host}/ws`)
+    const currentGeneration = ++generation
+    socket = currentSocket
     handlers.onStatus('connecting')
 
-    socket.addEventListener('open', () => handlers.onStatus('connected'))
-    socket.addEventListener('message', event => {
+    const isCurrent = () => socket === currentSocket && generation === currentGeneration
+
+    currentSocket.addEventListener('open', () => {
+      if (isCurrent()) handlers.onStatus('connected')
+    })
+    currentSocket.addEventListener('message', event => {
+      if (!isCurrent()) return
       try {
-        handlers.onMessage(JSON.parse(event.data))
+        const message = JSON.parse(event.data)
+        if (!message || typeof message !== 'object' || typeof message.type !== 'string') {
+          throw new TypeError('Invalid message envelope')
+        }
+        handlers.onMessage(message)
       } catch {
         handlers.onError('The server sent an unreadable message.')
       }
     })
-    socket.addEventListener('close', () => {
-      handlers.onStatus(intentionallyClosed ? 'disconnected' : 'lost')
+    currentSocket.addEventListener('close', () => {
+      if (!isCurrent()) return
+      handlers.onStatus(intentionalClosures.has(currentSocket) ? 'disconnected' : 'lost')
     })
-    socket.addEventListener('error', () => {
-      handlers.onError('Could not connect to the game server.')
+    currentSocket.addEventListener('error', () => {
+      if (isCurrent()) handlers.onError('Could not connect to the game server.')
     })
   }
 
@@ -35,8 +47,10 @@ function createGameSocket(handlers) {
   }
 
   function close() {
-    intentionallyClosed = true
-    if (socket) socket.close()
+    if (socket) {
+      intentionalClosures.add(socket)
+      socket.close()
+    }
   }
 
   return { connect, send, close }

@@ -28,21 +28,15 @@ function createRealNode(vnode) {
 }
 
 function applyAttrs(el, oldAttrs, newAttrs) {
-  // Remove old event listeners
+  // Remove attributes and handlers that disappeared or changed.
   for (const key of Object.keys(oldAttrs)) {
     if (key.startsWith('on')) {
       const eventName = key.slice(2).toLowerCase()
-      if (el._handlers[eventName]) {
+      if (oldAttrs[key] !== newAttrs[key] && el._handlers[eventName]) {
         el.removeEventListener(eventName, el._handlers[eventName])
         delete el._handlers[eventName]
       }
-    }
-  }
-
-  // Remove attrs no longer present
-  for (const key of Object.keys(oldAttrs)) {
-    if (key.startsWith('on') || key === 'key') continue
-    if (!(key in newAttrs)) {
+    } else if (key !== 'key' && !(key in newAttrs)) {
       if (key === 'class') el.className = ''
       else if (key === 'value') el.value = ''
       else if (key === 'checked') el.checked = false
@@ -53,6 +47,7 @@ function applyAttrs(el, oldAttrs, newAttrs) {
   // Apply new attrs
   for (const [key, val] of Object.entries(newAttrs)) {
     if (key === 'key') continue
+    if (oldAttrs[key] === val) continue
 
     if (key.startsWith('on')) {
       const eventName = key.slice(2).toLowerCase()

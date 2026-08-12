@@ -91,3 +91,22 @@ test('chat is broadcast to every joined player', () => {
   assert.equal(alpha.messages.at(-1).message.text, 'Hello Bravo')
   assert.equal(bravo.messages.at(-1).message.text, 'Hello Bravo')
 })
+
+test('starting a lobby creates the game, routes input, and handles disconnect victory', () => {
+  const context = setupLobby()
+  const alpha = context.join('Alpha')
+  const bravo = context.join('Bravo')
+
+  assert.equal(context.lobby.startGame(), true)
+  assert.equal(alpha.messages.some(message => message.type === 'game_init'), true)
+  assert.equal(bravo.messages.some(message => message.type === 'game_init'), true)
+
+  alpha.receive({ type: 'input', seq: 1, keys: 2 })
+  assert.equal(context.lobby.game.players.get([...context.lobby.players.keys()][0]).input.right, true)
+
+  alpha.close()
+  const gameOver = bravo.messages.find(message => message.type === 'game_over')
+  assert.equal(gameOver.winner.nickname, 'Bravo')
+  assert.equal(gameOver.reason, 'disconnect')
+  context.lobby.destroy()
+})

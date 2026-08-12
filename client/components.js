@@ -1,4 +1,5 @@
 import { h } from '../mini-framework/framework/index.js'
+import { GamePage } from './game-components.js'
 
 function ConnectionBadge(status) {
   const labels = {
@@ -154,25 +155,9 @@ function LobbyPage(state, actions) {
   ])
 }
 
-function GamePage(state) {
-  return h('main', { class: 'page game-placeholder' }, [
-    h('section', { class: 'panel' }, [
-      h('div', { class: 'brand-mark', 'aria-hidden': 'true' }, ['💥']),
-      h('p', { class: 'eyebrow' }, ['LOBBY MILESTONE COMPLETE']),
-      h('h1', {}, ['The match is ready']),
-      h('p', { class: 'intro' }, [
-        `${state.lobby.players.length} players synchronized successfully. The DOM arena is the next milestone.`
-      ]),
-      h('ul', { class: 'ready-list' }, state.lobby.players.map(player =>
-        h('li', { key: player.id }, [player.nickname])
-      ))
-    ])
-  ])
-}
-
 function App(state, actions) {
   if (state.screen === 'lobby' && state.player) return LobbyPage(state, actions)
-  if (state.screen === 'game' && state.player) return GamePage(state)
+  if (state.screen === 'game' && state.player) return GamePage(state, actions)
   return NicknamePage(state, actions)
 }
 

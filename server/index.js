@@ -7,6 +7,8 @@ import { Lobby } from './lobby.js'
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(currentDirectory, '..')
+const clientRoot = path.join(projectRoot, 'client')
+const frameworkRoot = path.join(projectRoot, 'mini-framework', 'framework')
 const port = Number.parseInt(process.env.PORT || '8080', 10)
 const lobby = new Lobby()
 
@@ -23,16 +25,28 @@ function resolvePublicFile(urlValue) {
   const url = new URL(urlValue, 'http://localhost')
   const pathname = decodeURIComponent(url.pathname)
 
-  if (pathname === '/') return path.join(projectRoot, 'client', 'index.html')
-  if (pathname.startsWith('/client/')) return path.join(projectRoot, pathname)
+  if (pathname === '/') return path.join(clientRoot, 'index.html')
+  if (pathname.startsWith('/client/')) {
+    return resolveInside(clientRoot, pathname.slice('/client/'.length))
+  }
   if (pathname.startsWith('/mini-framework/framework/')) {
-    return path.join(projectRoot, pathname)
+    return resolveInside(frameworkRoot, pathname.slice('/mini-framework/framework/'.length))
   }
   return null
 }
 
+function resolveInside(root, relativePath) {
+  const resolved = path.resolve(root, relativePath)
+  return resolved === root || resolved.startsWith(root + path.sep) ? resolved : null
+}
+
 async function serveStatic(request, response) {
-  const filePath = resolvePublicFile(request.url)
+  let filePath
+  try {
+    filePath = resolvePublicFile(request.url)
+  } catch {
+    filePath = null
+  }
   if (!filePath || !filePath.startsWith(projectRoot + path.sep)) {
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
     response.end('Not found')

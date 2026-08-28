@@ -1,36 +1,19 @@
 import http from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { acceptWebSocket } from './websocket.js'
 import { Lobby } from './lobby.js'
+import { projectRoot, clientRoot, frameworkRoot, port, contentTypes } from './state.js'
 
-const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
-const projectRoot = path.resolve(currentDirectory, '..', '..')
-const gameRoot = path.join(projectRoot, 'game')
-const serverRoot = path.join(gameRoot, 'server')
-const frameworkRoot = path.join(projectRoot, 'framework')
-const port = Number.parseInt(process.env.PORT || '8080', 10)
 const lobby = new Lobby()
-
-const contentTypes = {
-  '.css': 'text/css; charset=utf-8',
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml'
-}
 
 function resolvePublicFile(urlValue) {
   const url = new URL(urlValue, 'http://localhost')
   const pathname = decodeURIComponent(url.pathname)
 
-  if (pathname === '/') return path.join(gameRoot, 'index.html')
+  if (pathname === '/') return path.join(clientRoot, 'index.html')
   if (pathname.startsWith('/game/')) {
-    const resolved = resolveInside(gameRoot, pathname.slice('/game/'.length))
-    if (resolved && (resolved === serverRoot || resolved.startsWith(serverRoot + path.sep))) return null
-    return resolved
+    return resolveInside(clientRoot, pathname.slice('/game/'.length))
   }
   if (pathname.startsWith('/framework/')) {
     return resolveInside(frameworkRoot, pathname.slice('/framework/'.length))

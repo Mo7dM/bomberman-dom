@@ -1,7 +1,7 @@
-import { mount, updateDOM, createStore, createRouter } from '../framework/index.js'
-import { App } from './components.js'
-import { createGameSocket } from './network.js'
-import { createGameRuntime } from './game-runtime.js'
+import { mount, updateDOM, createStore, createRouter } from '../../framework/index.js'
+import { App } from './components/components.js'
+import { createGameSocket } from './websocket.js'
+import { createGameRuntime } from './runtime/game-runtime.js'
 
 const initialLobby = {
   phase: 'waiting',

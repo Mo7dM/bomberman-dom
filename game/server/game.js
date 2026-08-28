@@ -1,77 +1,17 @@
-const MAP_WIDTH = 15
-const MAP_HEIGHT = 13
-const MAX_GAME_PLAYERS = 4
-const MIN_GAME_PLAYERS = 2
-
-const TILE = Object.freeze({
-  EMPTY: 0,
-  WALL: 1,
-  BLOCK: 2
-})
-
-const POWER_UP = Object.freeze({
-  BOMB: 'bomb',
-  FLAME: 'flame',
-  SPEED: 'speed'
-})
-
-const INPUT = Object.freeze({
-  LEFT: 1,
-  RIGHT: 2,
-  UP: 4,
-  DOWN: 8,
-  BOMB: 16
-})
-
-const INPUT_MASK = INPUT.LEFT | INPUT.RIGHT | INPUT.UP | INPUT.DOWN | INPUT.BOMB
-
-const SPAWN_POSITIONS = Object.freeze([
-  Object.freeze({ x: 1, y: 1 }),
-  Object.freeze({ x: MAP_WIDTH - 2, y: MAP_HEIGHT - 2 }),
-  Object.freeze({ x: MAP_WIDTH - 2, y: 1 }),
-  Object.freeze({ x: 1, y: MAP_HEIGHT - 2 })
-])
-
-const SAFE_SPAWN_TILES = new Set([
-  '1,1', '2,1', '1,2', '3,1', '3,2', '1,3', '2,3',
-  `${MAP_WIDTH - 2},${MAP_HEIGHT - 2}`,
-  `${MAP_WIDTH - 3},${MAP_HEIGHT - 2}`,
-  `${MAP_WIDTH - 2},${MAP_HEIGHT - 3}`,
-  `${MAP_WIDTH - 4},${MAP_HEIGHT - 2}`, `${MAP_WIDTH - 4},${MAP_HEIGHT - 3}`,
-  `${MAP_WIDTH - 2},${MAP_HEIGHT - 4}`, `${MAP_WIDTH - 3},${MAP_HEIGHT - 4}`,
-  `${MAP_WIDTH - 2},1`, `${MAP_WIDTH - 3},1`, `${MAP_WIDTH - 2},2`,
-  `${MAP_WIDTH - 4},1`, `${MAP_WIDTH - 4},2`, `${MAP_WIDTH - 2},3`, `${MAP_WIDTH - 3},3`,
-  `1,${MAP_HEIGHT - 2}`, `2,${MAP_HEIGHT - 2}`, `1,${MAP_HEIGHT - 3}`,
-  `3,${MAP_HEIGHT - 2}`, `3,${MAP_HEIGHT - 3}`, `1,${MAP_HEIGHT - 4}`, `2,${MAP_HEIGHT - 4}`
-])
-
-const DEFAULT_RULES = Object.freeze({
-  tickRate: 60,
-  snapshotRate: 20,
-  blockDensity: 0.58,
-  initialLives: 3,
-  initialBombCapacity: 1,
-  initialFlameRange: 2,
-  initialSpeed: 3,
-  speedIncrease: 0.45,
-  maxSpeed: 5.25,
-  maxBombCapacity: 8,
-  maxFlameRange: 8,
-  bombFuseMs: 2_500,
-  explosionDurationMs: 500,
-  respawnDelayMs: 1_000,
-  invulnerabilityMs: 2_000,
-  powerUpDropChance: 0.35,
-  playerRadius: 0.32,
-  powerUpRadius: 0.2
-})
-
-const DIRECTIONS = Object.freeze([
-  Object.freeze({ dx: 1, dy: 0 }),
-  Object.freeze({ dx: -1, dy: 0 }),
-  Object.freeze({ dx: 0, dy: 1 }),
-  Object.freeze({ dx: 0, dy: -1 })
-])
+import {
+  MAP_WIDTH,
+  MAP_HEIGHT,
+  MAX_GAME_PLAYERS,
+  MIN_GAME_PLAYERS,
+  TILE,
+  POWER_UP,
+  INPUT,
+  INPUT_MASK,
+  SPAWN_POSITIONS,
+  SAFE_SPAWN_TILES,
+  DEFAULT_RULES,
+  DIRECTIONS
+} from './state.js'
 
 function tileKey(x, y) {
   return `${x},${y}`

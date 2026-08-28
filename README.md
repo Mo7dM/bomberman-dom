@@ -111,19 +111,27 @@ The custom transport supports text frames, close, Ping/Pong heartbeat, partial T
 
 ```text
 game/
-  app.js                  Store, router, socket message coordination
-  components.js           Nickname and lobby mini-framework components
-  game-components.js      Arena shell, HUD, match chat, result screen
-  game-runtime.js         Input handling, message routing, rAF loop lifecycle
-  game-renderer.js        Map/entity/HUD DOM reconciliation, snapshot interpolation
-  game-runtime-utils.js   Shared stateless constants and helpers
-  network.js              Browser WebSocket wrapper
-  styles.css              Lobby and responsive game presentation
-  server/                 Node-only; never served over HTTP
-    index.js              HTTP server and WebSocket upgrade route
-    websocket.js          Dependency-free WebSocket transport
-    lobby.js              Nicknames, chat, player count, timers, game handoff
-    game.js               Authoritative map and gameplay engine
+  client/                    Browser-only; served as static files under /game/
+    app.js                   Entry point: store, router, socket message coordination
+    index.html               Page shell
+    styles.css               Lobby and responsive game presentation
+    chat.js                  Lobby chat panel and in-match chat UI components
+    websocket.js             Browser WebSocket wrapper (connect/send/close, reconnect state)
+    components/
+      components.js          Nickname and lobby mini-framework components (root App)
+      game-components.js     Arena shell, HUD, result screen
+    runtime/
+      game-runtime.js        Input handling, message routing, rAF loop lifecycle
+      game-renderer.js       Map/entity/HUD DOM reconciliation, snapshot interpolation
+      game-runtime-utils.js  Shared stateless constants and helpers
+  server/                    Node-only; never served over HTTP
+    index.js                 HTTP server and WebSocket upgrade route
+    lobby.js                 Nicknames, player count, timers, game handoff
+    game.js                  Authoritative map and gameplay engine
+    websocket.js             Dependency-free WebSocket transport
+    chat.js                  Chat sanitization and per-lobby chat history
+    state.js                 All server-side constants: bootstrap paths, lobby
+                              limits, game rules/enums, WebSocket protocol values
 
 framework/             The supplied custom mini-framework (VDOM, store, router, events)
 test/                  Deterministic lobby and game-engine tests

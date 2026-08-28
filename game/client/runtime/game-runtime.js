@@ -2,9 +2,9 @@
  * Game runtime entry point.
  *
  * Wires keyboard input and server messages to the DOM renderer
- * (game/game-renderer.js) inside one requestAnimationFrame loop. The
+ * (game/runtime/game-renderer.js) inside one requestAnimationFrame loop. The
  * virtual DOM owns the page shell; this runtime only owns the arena
- * contents, driven through game/game-renderer.js.
+ * contents, driven through game/runtime/game-renderer.js.
  */
 
 import { INPUT_BITS, KEY_BITS, MIN_MOVEMENT_TAP_MS, localNow, isTypingTarget } from './game-runtime-utils.js'

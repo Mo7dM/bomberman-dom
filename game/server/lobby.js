@@ -1,22 +1,19 @@
 import crypto from 'node:crypto'
 import { GameRoom } from './game.js'
-
-const MAX_PLAYERS = 4
-const MIN_PLAYERS = 2
-const WAIT_DURATION_MS = 20_000
-const COUNTDOWN_DURATION_MS = 10_000
-const MAX_CONNECTIONS = 32
-const JOIN_TIMEOUT_MS = 15_000
-const MAX_MESSAGES_PER_SECOND = 120
+import { cleanChat, ChatLog } from './chat.js'
+import {
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  WAIT_DURATION_MS,
+  COUNTDOWN_DURATION_MS,
+  MAX_CONNECTIONS,
+  JOIN_TIMEOUT_MS,
+  MAX_MESSAGES_PER_SECOND
+} from './state.js'
 
 function cleanNickname(value) {
   if (typeof value !== 'string') return ''
   return value.trim().replace(/\s+/g, ' ').slice(0, 16)
-}
-
-function cleanChat(value) {
-  if (typeof value !== 'string') return ''
-  return value.trim().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 240)
 }
 
 class Lobby {
@@ -30,7 +27,7 @@ class Lobby {
     this.timer = options.timer !== undefined
       ? options.timer
       : setInterval(() => this.tick(), 250)
-    this.chatHistory = []
+    this.chatLog = new ChatLog({ now: this.now })
     this.game = null
   }
 
@@ -136,7 +133,7 @@ class Lobby {
     session.connection.send({
       type: 'joined',
       player: { id: session.id, nickname },
-      chatHistory: this.chatHistory
+      chatHistory: this.chatLog.history
     })
     this.addSystemMessage(`${nickname} joined the lobby.`)
     this.updateLobbyTiming()
@@ -159,15 +156,8 @@ class Lobby {
     }
 
     session.lastChatAt = now
-    const chatMessage = {
-      id: crypto.randomUUID(),
-      kind: 'player',
-      playerId: session.id,
-      nickname: session.nickname,
-      text,
-      timestamp: now
-    }
-    this.rememberChat(chatMessage)
+    const chatMessage = this.chatLog.createPlayerMessage(session, text)
+    this.chatLog.remember(chatMessage)
     this.broadcast({ type: 'chat', message: chatMessage })
   }
 
@@ -278,18 +268,9 @@ class Lobby {
   }
 
   addSystemMessage(text) {
-    const message = {
-      id: crypto.randomUUID(),
-      kind: 'system',
-      text,
-      timestamp: this.now()
-    }
-    this.rememberChat(message)
+    const message = this.chatLog.createSystemMessage(text)
+    this.chatLog.remember(message)
     this.broadcast({ type: 'chat', message })
-  }
-
-  rememberChat(message) {
-    this.chatHistory = [...this.chatHistory.slice(-49), message]
   }
 
   broadcast(message) {
@@ -320,6 +301,5 @@ export {
   COUNTDOWN_DURATION_MS,
   MAX_CONNECTIONS,
   JOIN_TIMEOUT_MS,
-  cleanNickname,
-  cleanChat
+  cleanNickname
 }

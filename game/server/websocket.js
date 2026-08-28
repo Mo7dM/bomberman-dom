@@ -1,12 +1,12 @@
 import crypto from 'node:crypto'
-import { TextDecoder } from 'node:util'
-
-const WEBSOCKET_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
-const MAX_PAYLOAD_BYTES = 16 * 1024
-const MAX_BUFFERED_BYTES = 64 * 1024
-const MAX_PENDING_WRITE_BYTES = 256 * 1024
-const HEARTBEAT_INTERVAL_MS = 15_000
-const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
+import {
+  WEBSOCKET_GUID,
+  MAX_PAYLOAD_BYTES,
+  MAX_BUFFERED_BYTES,
+  MAX_PENDING_WRITE_BYTES,
+  HEARTBEAT_INTERVAL_MS,
+  utf8Decoder
+} from './state.js'
 
 class WebSocketProtocolError extends Error {
   constructor(code, message) {

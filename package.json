@@ -8,7 +8,7 @@
     "start": "node game/server/index.js",
     "dev": "node --watch game/server/index.js",
     "test": "node --test",
-    "check": "node --check game/server/index.js && node --check game/server/websocket.js && node --check game/server/lobby.js && node --check game/server/game.js && node --check game/app.js && node --check game/components.js && node --check game/network.js && node --check game/game-components.js && node --check game/game-runtime-utils.js && node --check game/game-renderer.js && node --check game/game-runtime.js && node --check framework/vdom.js && node --check framework/store.js && node --check framework/router.js && node --check framework/events.js && node --check framework/index.js && node --test"
+    "check": "node --check game/server/index.js && node --check game/server/state.js && node --check game/server/websocket.js && node --check game/server/lobby.js && node --check game/server/game.js && node --check game/server/chat.js && node --check game/client/app.js && node --check game/client/websocket.js && node --check game/client/chat.js && node --check game/client/components/components.js && node --check game/client/components/game-components.js && node --check game/client/runtime/game-runtime-utils.js && node --check game/client/runtime/game-renderer.js && node --check game/client/runtime/game-runtime.js && node --check framework/vdom.js && node --check framework/store.js && node --check framework/router.js && node --check framework/events.js && node --check framework/index.js && node --test"
   },
   "engines": {
     "node": ">=20"

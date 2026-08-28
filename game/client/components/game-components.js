@@ -1,4 +1,5 @@
-import { h } from '../framework/index.js'
+import { h } from '../../../framework/index.js'
+import { GameChat } from '../chat.js'
 
 const PLAYER_COLORS = ['#38bdf8', '#fb7185', '#4ade80', '#c084fc']
 
@@ -58,45 +59,6 @@ function LocalStats() {
       h('div', {}, [h('span', { 'aria-hidden': 'true' }, ['💣']), h('small', {}, ['Bombs']), h('strong', { id: 'hud-bombs', 'data-local-bombs': '' }, ['1'])]),
       h('div', {}, [h('span', { 'aria-hidden': 'true' }, ['🔥']), h('small', {}, ['Flame']), h('strong', { id: 'hud-range', 'data-local-range': '' }, ['2'])]),
       h('div', {}, [h('span', { 'aria-hidden': 'true' }, ['⚡']), h('small', {}, ['Speed']), h('strong', { id: 'hud-speed', 'data-local-speed': '' }, ['1.0×'])])
-    ])
-  ])
-}
-
-function GameChat(state, actions) {
-  const recentMessages = state.messages.slice(-20)
-  return h('section', { class: 'game-card game-chat' }, [
-    h('div', { class: 'game-card__heading' }, [
-      h('p', { class: 'eyebrow' }, ['MATCH CHAT']),
-      h('span', { class: `connection connection--${state.connectionStatus}` }, [
-        state.connectionStatus === 'connected' ? 'Online' : state.connectionStatus
-      ])
-    ]),
-    h('ul', { class: 'game-chat__messages', 'aria-live': 'polite' }, recentMessages.map(message =>
-      h('li', {
-        class: message.kind === 'system' ? 'game-chat__system' : '',
-        key: message.id
-      }, message.kind === 'system'
-        ? [message.text]
-        : [h('strong', {}, [message.playerId === state.player.id ? 'You' : message.nickname]), `: ${message.text}`])
-    )),
-    h('form', {
-      class: 'game-chat__form',
-      onSubmit: event => {
-        event.preventDefault()
-        actions.sendChat()
-      }
-    }, [
-      h('label', { class: 'sr-only', for: 'game-chat-message' }, ['Match chat message']),
-      h('input', {
-        id: 'game-chat-message',
-        type: 'text',
-        value: state.chatDraft,
-        maxlength: '240',
-        autocomplete: 'off',
-        placeholder: 'Message…',
-        onInput: event => actions.setChatDraft(event.target.value)
-      }, []),
-      h('button', { type: 'submit', 'aria-label': 'Send chat message' }, ['↑'])
     ])
   ])
 }

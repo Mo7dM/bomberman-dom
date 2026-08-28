@@ -110,21 +110,22 @@ The custom transport supports text frames, close, Ping/Pong heartbeat, partial T
 ## Source layout
 
 ```text
-client/
-  app.js               Store, router, socket message coordination
-  components.js        Nickname and lobby mini-framework components
-  game-components.js   Arena shell, HUD, match chat, result screen
-  game-runtime.js      Input, snapshots, interpolation, rAF DOM updates
-  network.js           Browser WebSocket wrapper
-  styles.css           Lobby and responsive game presentation
+game/
+  app.js                  Store, router, socket message coordination
+  components.js           Nickname and lobby mini-framework components
+  game-components.js      Arena shell, HUD, match chat, result screen
+  game-runtime.js         Input handling, message routing, rAF loop lifecycle
+  game-renderer.js        Map/entity/HUD DOM reconciliation, snapshot interpolation
+  game-runtime-utils.js   Shared stateless constants and helpers
+  network.js              Browser WebSocket wrapper
+  styles.css              Lobby and responsive game presentation
+  server/                 Node-only; never served over HTTP
+    index.js              HTTP server and WebSocket upgrade route
+    websocket.js          Dependency-free WebSocket transport
+    lobby.js              Nicknames, chat, player count, timers, game handoff
+    game.js               Authoritative map and gameplay engine
 
-server/
-  index.js             HTTP server and WebSocket upgrade route
-  websocket.js         Dependency-free WebSocket transport
-  lobby.js             Nicknames, chat, player count, timers, game handoff
-  game.js              Authoritative map and gameplay engine
-
-mini-framework/        The supplied custom framework
+framework/             The supplied custom mini-framework (VDOM, store, router, events)
 test/                  Deterministic lobby and game-engine tests
 ```
 

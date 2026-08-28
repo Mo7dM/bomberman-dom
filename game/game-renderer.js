@@ -1,9 +1,10 @@
 /**
- * High-performance DOM runtime for the Bomberman arena.
+ * DOM renderer for the Bomberman arena.
  *
- * The virtual DOM owns the page shell. This runtime owns only the contents of
- * the arena layers and updates moving entities directly inside one
- * requestAnimationFrame loop.
+ * Owns the arena DOM (map tiles, players, bombs, power-ups, explosions, HUD)
+ * and the server-snapshot interpolation buffer. game-runtime.js drives this
+ * with server messages and per-frame timestamps; this module never touches
+ * input or the network.
  *
  * Expected GamePage shell:
  *
@@ -25,206 +26,38 @@
  *     [data-hud-range] [data-hud-speed] [data-hud-status]
  */
 
-const INPUT_BITS = Object.freeze({
-  LEFT: 1,
-  RIGHT: 2,
-  UP: 4,
-  DOWN: 8,
-  BOMB: 16
-})
+import {
+  LAYER_SELECTORS,
+  MAX_SNAPSHOTS,
+  MAX_CLOCK_SAMPLES,
+  DEFAULT_INTERPOLATION_DELAY,
+  PLAYER_COLORS,
+  finiteNumber,
+  positiveInteger,
+  localNow,
+  entityId,
+  readPosition,
+  setText,
+  setTransform,
+  setEntitySize,
+  normalizePowerUpType,
+  powerUpLabel,
+  tileType,
+  normalizeMap,
+  queryFrom,
+  formatSpeed
+} from './game-runtime-utils.js'
 
-const KEY_BITS = Object.freeze({
-  ArrowLeft: INPUT_BITS.LEFT,
-  KeyA: INPUT_BITS.LEFT,
-  ArrowRight: INPUT_BITS.RIGHT,
-  KeyD: INPUT_BITS.RIGHT,
-  ArrowUp: INPUT_BITS.UP,
-  KeyW: INPUT_BITS.UP,
-  ArrowDown: INPUT_BITS.DOWN,
-  KeyS: INPUT_BITS.DOWN,
-  Space: INPUT_BITS.BOMB
-})
-
-const LAYER_SELECTORS = Object.freeze({
-  map: '#game-map, [data-game-map]',
-  powerUps: '#game-powerups-layer, [data-game-layer="powerups"]',
-  bombs: '#game-bombs-layer, [data-game-layer="bombs"]',
-  explosions: '#game-explosions-layer, [data-game-layer="explosions"]',
-  players: '#game-players-layer, [data-game-layer="players"]'
-})
-
-const MAX_SNAPSHOTS = 90
-const MAX_CLOCK_SAMPLES = 120
-const DEFAULT_INTERPOLATION_DELAY = 100
-const MAX_MAP_SIDE = 128
-const PLAYER_COLORS = ['#38bdf8', '#fb7185', '#4ade80', '#c084fc']
-const MIN_MOVEMENT_TAP_MS = 40
-
-function finiteNumber(value, fallback = 0) {
-  const number = Number(value)
-  return Number.isFinite(number) ? number : fallback
-}
-
-function positiveInteger(value, fallback = 0) {
-  const number = Math.floor(finiteNumber(value, fallback))
-  return number > 0 ? number : fallback
-}
-
-function localNow() {
-  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
-    return performance.now()
-  }
-  return Date.now()
-}
-
-function entityId(entity, index, prefix) {
-  const value = entity?.id ?? entity?.bombId ?? entity?.powerUpId ?? entity?.explosionId
-  if (value !== undefined && value !== null && value !== '') return String(value)
-
-  const position = readPosition(entity)
-  const owner = entity?.ownerId ?? entity?.playerId ?? ''
-  return `${prefix}:${owner}:${position.x}:${position.y}:${index}`
-}
-
-function readPosition(entity) {
-  return {
-    x: finiteNumber(entity?.x ?? entity?.position?.x),
-    y: finiteNumber(entity?.y ?? entity?.position?.y)
-  }
-}
-
-function setText(node, value) {
-  if (!node) return
-  const text = String(value ?? '')
-  if (node.textContent !== text) node.textContent = text
-}
-
-function setTransform(node, x, y) {
-  if (!node) return
-  const transform = `translate3d(${x * 100}%, ${y * 100}%, 0)`
-  if (node.style.transform !== transform) node.style.transform = transform
-}
-
-function setEntitySize(node, mapWidth, mapHeight) {
-  if (!node || !mapWidth || !mapHeight) return
-  const width = `${100 / mapWidth}%`
-  const height = `${100 / mapHeight}%`
-  if (node.style.width !== width) node.style.width = width
-  if (node.style.height !== height) node.style.height = height
-}
-
-function normalizePowerUpType(value) {
-  const type = String(value ?? 'unknown').trim().toLowerCase().replace(/[_\s]+/g, '-')
-  const aliases = {
-    bombs: 'bomb',
-    flame: 'flame',
-    flames: 'flame',
-    speed: 'speed',
-    'bomb-push': 'bomb-push',
-    'bomb-pass': 'bomb-pass',
-    'block-pass': 'block-pass',
-    detonator: 'detonator',
-    '1-up': 'one-up',
-    oneup: 'one-up'
-  }
-  return aliases[type] || (type || 'unknown')
-}
-
-function powerUpLabel(type) {
-  const labels = {
-    bomb: 'Extra bomb',
-    flame: 'Longer flame',
-    speed: 'Speed boost',
-    'bomb-push': 'Bomb push',
-    'bomb-pass': 'Bomb pass',
-    'block-pass': 'Block pass',
-    detonator: 'Detonator',
-    'one-up': 'Extra life'
-  }
-  return labels[type] || 'Power-up'
-}
-
-function tileType(tile) {
-  const raw = tile && typeof tile === 'object'
-    ? tile.type ?? tile.kind ?? tile.tile
-    : tile
-
-  if (raw === 1) return 'wall'
-  if (raw === 2) return 'block'
-  if (raw === 0 || raw === null || raw === undefined) return 'floor'
-
-  const value = String(raw).trim().toLowerCase()
-  if (['wall', 'solid', 'indestructible', 'indestructible-wall'].includes(value)) return 'wall'
-  if (['block', 'crate', 'destructible', 'destructible-block'].includes(value)) return 'block'
-  return 'floor'
-}
-
-function flattenTiles(map, width, height) {
-  const source = Array.isArray(map?.tiles) ? map.tiles : []
-  const flat = new Array(width * height)
-
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const value = Array.isArray(source[y]) ? source[y][x] : source[y * width + x]
-      flat[y * width + x] = tileType(value)
-    }
-  }
-
-  return flat
-}
-
-function normalizeMap(map) {
-  const width = positiveInteger(map?.width)
-  const height = positiveInteger(map?.height)
-  if (!width || !height || width > MAX_MAP_SIDE || height > MAX_MAP_SIDE) return null
-
-  return {
-    width,
-    height,
-    tiles: flattenTiles(map, width, height)
-  }
-}
-
-function queryFrom(root, selector) {
-  if (!root) return null
-  if (typeof root.matches === 'function' && root.matches(selector)) return root
-  return typeof root.querySelector === 'function' ? root.querySelector(selector) : null
-}
-
-function isTypingTarget(target) {
-  if (!target || typeof target !== 'object') return false
-  const tagName = target.tagName?.toLowerCase()
-  if (['input', 'textarea', 'select', 'button', 'a'].includes(tagName) || target.isContentEditable) {
-    return true
-  }
-  return typeof target.closest === 'function' && Boolean(
-    target.closest('input, textarea, select, button, a, [contenteditable="true"]')
-  )
-}
-
-function formatSpeed(value) {
-  const speed = finiteNumber(value, 1)
-  return Number.isInteger(speed) ? String(speed) : speed.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
-}
-
-function createGameRuntime(options = {}) {
-  if (typeof options.send !== 'function') {
-    throw new TypeError('createGameRuntime requires a send(message) callback')
-  }
-
+function createGameRenderer(options = {}) {
   const root = options.root ?? (typeof document !== 'undefined' ? document : null)
   const interpolationDelay = Math.max(0, finiteNumber(
     options.interpolationDelay,
     DEFAULT_INTERPOLATION_DELAY
   ))
-  const autoStart = options.autoStart !== false
+  const getLocalPlayerId = typeof options.getLocalPlayerId === 'function'
+    ? options.getLocalPlayerId
+    : () => null
 
-  let localPlayerId = options.localPlayerId == null ? null : String(options.localPlayerId)
-  let running = false
-  let inputAttached = false
-  let gameInitialized = false
-  let gameEnded = false
-  let frameHandle = null
   let dom = null
   let currentMap = null
   let mapDirty = false
@@ -235,12 +68,6 @@ function createGameRuntime(options = {}) {
   let nextExplosionExpiry = null
   let clockSamples = []
   let clockOffset = null
-  let inputSequence = 0
-  let currentInputMask = 0
-  let lastAttemptedInputMask = 0
-  let pressedCodes = new Set()
-  let movementInputStartedAt = null
-  let inputReleaseTimer = null
   let fps = 0
   let fpsWindowStarted = 0
   let fpsFrameCount = 0
@@ -253,18 +80,6 @@ function createGameRuntime(options = {}) {
   const explosionNodes = new Map()
   const hudRows = new Map()
   const generatedHudRows = new Set()
-
-  function requestNextFrame() {
-    if (!running || typeof requestAnimationFrame !== 'function') return
-    frameHandle = requestAnimationFrame(frame)
-  }
-
-  function cancelFrame() {
-    if (frameHandle !== null && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(frameHandle)
-    }
-    frameHandle = null
-  }
 
   function clearNodeCache(cache, remove = true) {
     if (remove) {
@@ -409,6 +224,16 @@ function createGameRuntime(options = {}) {
     mapDirty = true
   }
 
+  function updateMap(message) {
+    if (message?.map) {
+      const map = normalizeMap(message.map)
+      if (map) currentMap = map
+    } else {
+      patchMap(message?.changes)
+    }
+    mapDirty = true
+  }
+
   function recordClockSample(serverTime, receivedAt) {
     if (!Number.isFinite(serverTime)) return
     clockSamples.push(receivedAt - serverTime)
@@ -518,7 +343,7 @@ function createGameRuntime(options = {}) {
     const lives = Math.max(0, finiteNumber(player.lives ?? metadata.lives, 3))
 
     setText(node.querySelector('.game-player__name'), nickname)
-    node.classList.toggle('game-player--local', id === localPlayerId)
+    node.classList.toggle('game-player--local', id === getLocalPlayerId())
     node.classList.toggle('game-player--dead', !alive)
     node.classList.toggle('game-player--eliminated', eliminated)
     node.classList.toggle('game-player--invulnerable', invulnerable)
@@ -768,7 +593,7 @@ function createGameRuntime(options = {}) {
         : 'Alive'
 
     if (row) {
-      row.classList.toggle('game-player-hud--local', id === localPlayerId)
+      row.classList.toggle('game-player-hud--local', id === getLocalPlayerId())
       row.classList.toggle('game-player-hud--eliminated', player.eliminated === true)
       setText(row.querySelector('[data-hud-name]'), nickname)
       setText(row.querySelector('[data-hud-lives]'), lives)
@@ -778,7 +603,7 @@ function createGameRuntime(options = {}) {
       setText(row.querySelector('[data-hud-status]'), status)
     }
 
-    if (id === localPlayerId) updateLocalHud(player, status)
+    if (id === getLocalPlayerId()) updateLocalHud(player, status)
   }
 
   function updateLocalHud(player, status) {
@@ -862,121 +687,9 @@ function createGameRuntime(options = {}) {
     }
   }
 
-  function frame(timestamp) {
-    if (!running) return
-    frameHandle = null
+  function tick(timestamp) {
     updateFps(timestamp)
     render(timestamp)
-    requestNextFrame()
-  }
-
-  function calculateInputMask() {
-    let mask = 0
-    pressedCodes.forEach(code => {
-      mask |= KEY_BITS[code] || 0
-    })
-    return mask
-  }
-
-  function emitInput(mask, force = false) {
-    const previousMovementMask = currentInputMask & 0x0f
-    const nextMovementMask = mask & 0x0f
-    currentInputMask = mask
-    if (previousMovementMask === 0 && nextMovementMask !== 0) {
-      movementInputStartedAt = localNow()
-    } else if (previousMovementMask !== 0 && nextMovementMask === 0) {
-      movementInputStartedAt = null
-    }
-    if (!force && mask === lastAttemptedInputMask) return
-    lastAttemptedInputMask = mask
-    inputSequence += 1
-
-    try {
-      options.send({ type: 'input', seq: inputSequence, keys: mask })
-    } catch {
-      // Network status is owned by the caller. Input events must never break
-      // the animation loop when a socket closes between two frames.
-    }
-  }
-
-  function handleKeyDown(event) {
-    const bit = KEY_BITS[event.code]
-    if (!bit || !gameInitialized || gameEnded || isTypingTarget(event.target)) return
-    if (event.ctrlKey || event.metaKey || event.altKey) return
-    event.preventDefault()
-    if (inputReleaseTimer !== null && bit !== INPUT_BITS.BOMB) {
-      clearTimeout(inputReleaseTimer)
-      inputReleaseTimer = null
-    }
-    pressedCodes.add(event.code)
-    const nextMask = calculateInputMask()
-    const latchedMovement = inputReleaseTimer === null ? 0 : currentInputMask & 0x0f
-    emitInput(nextMask | latchedMovement)
-  }
-
-  function handleKeyUp(event) {
-    const bit = KEY_BITS[event.code]
-    if (!bit) return
-    if (pressedCodes.has(event.code)) event.preventDefault()
-    pressedCodes.delete(event.code)
-    const nextMask = calculateInputMask()
-    const movementReleased = bit !== INPUT_BITS.BOMB && (nextMask & 0x0f) === 0
-    const heldForMs = movementInputStartedAt === null
-      ? MIN_MOVEMENT_TAP_MS
-      : localNow() - movementInputStartedAt
-    const remainingTapMs = Math.max(0, MIN_MOVEMENT_TAP_MS - heldForMs)
-    if (movementReleased && remainingTapMs > 0) {
-      if (inputReleaseTimer !== null) clearTimeout(inputReleaseTimer)
-      inputReleaseTimer = setTimeout(() => {
-        inputReleaseTimer = null
-        emitInput(calculateInputMask())
-      }, remainingTapMs)
-    } else {
-      const latchedMovement = inputReleaseTimer === null ? 0 : currentInputMask & 0x0f
-      emitInput(nextMask | latchedMovement)
-    }
-  }
-
-  function releaseInput(sendToServer = true) {
-    if (inputReleaseTimer !== null) {
-      clearTimeout(inputReleaseTimer)
-      inputReleaseTimer = null
-    }
-    const hadInput = pressedCodes.size > 0 || currentInputMask !== 0
-    pressedCodes.clear()
-    if (!hadInput) return
-    if (sendToServer) emitInput(0)
-    else {
-      currentInputMask = 0
-      lastAttemptedInputMask = 0
-      movementInputStartedAt = null
-    }
-  }
-
-  function handleVisibilityChange() {
-    if (typeof document !== 'undefined' && document.hidden) releaseInput()
-  }
-
-  function attachInput() {
-    if (inputAttached || typeof window === 'undefined') return
-    window.addEventListener('keydown', handleKeyDown, { passive: false })
-    window.addEventListener('keyup', handleKeyUp, { passive: false })
-    window.addEventListener('blur', releaseInput)
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleVisibilityChange)
-    }
-    inputAttached = true
-  }
-
-  function detachInput() {
-    if (!inputAttached || typeof window === 'undefined') return
-    window.removeEventListener('keydown', handleKeyDown)
-    window.removeEventListener('keyup', handleKeyUp)
-    window.removeEventListener('blur', releaseInput)
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-    }
-    inputAttached = false
   }
 
   function setStatus(text) {
@@ -988,7 +701,7 @@ function createGameRuntime(options = {}) {
     const winner = message?.winner
     const winnerId = String(message?.winnerId ?? winner?.id ?? '')
     const winnerName = winner?.nickname ?? message?.winnerNickname ?? 'The winner'
-    const localWon = localPlayerId !== null && winnerId === localPlayerId
+    const localWon = getLocalPlayerId() !== null && winnerId === getLocalPlayerId()
     const title = message?.title ?? (localWon ? 'You won!' : `${winnerName} wins`)
     const detail = message?.message ?? (localWon
       ? 'You are the last bomber standing.'
@@ -1002,27 +715,13 @@ function createGameRuntime(options = {}) {
     setText(dom.gameOver.querySelector('[data-game-over-message]'), detail)
   }
 
-  function resetForGame(message) {
-    gameInitialized = true
-    gameEnded = false
+  function startMatch(message) {
     snapshots = []
     lastDiscreteSnapshot = null
     nextExplosionExpiry = null
     clockSamples = []
     clockOffset = null
-    if (inputReleaseTimer !== null) {
-      clearTimeout(inputReleaseTimer)
-      inputReleaseTimer = null
-    }
-    pressedCodes.clear()
-    currentInputMask = 0
-    lastAttemptedInputMask = 0
-    movementInputStartedAt = null
-    inputSequence = 0
     playerMetadata.clear()
-
-    const id = message?.localPlayerId ?? message?.playerId
-    if (id !== undefined && id !== null) localPlayerId = String(id)
 
     const players = Array.isArray(message?.players) ? message.players : []
     players.forEach(player => {
@@ -1054,88 +753,41 @@ function createGameRuntime(options = {}) {
       setText(dom.status, 'Match in progress')
       applyMap()
     }
-
-    start()
   }
 
-  function finishGame(message) {
-    gameEnded = true
-    releaseInput(false)
-    if (message?.state && typeof message.state === 'object') {
-      const finalSnapshot = normalizeSnapshot(message.state)
+  function setFinalSnapshot(state) {
+    if (state && typeof state === 'object') {
+      const finalSnapshot = normalizeSnapshot(state)
       snapshots = [finalSnapshot]
       lastDiscreteSnapshot = null
     }
-    if (bindDom()) render(localNow())
-    showGameOver(message)
-    detachInput()
-    cancelFrame()
-    running = false
+    render(localNow())
   }
 
-  function handleMessage(message) {
-    if (!message || typeof message !== 'object') return false
-
-    if (message.type === 'game_init') {
-      resetForGame(message)
-      return true
-    }
-
-    if (message.type === 'game_state') {
-      addSnapshot(message)
-      return true
-    }
-
-    if (message.type === 'map_update') {
-      if (message.map) {
-        const map = normalizeMap(message.map)
-        if (map) currentMap = map
-      } else {
-        patchMap(message.changes)
-      }
-      mapDirty = true
-      return true
-    }
-
-    if (message.type === 'block_destroyed') {
-      return true
-    }
-
-    if (message.type === 'game_event') {
-      return true
-    }
-
-    if (message.type === 'game_over') {
-      finishGame(message)
-      return true
-    }
-
-    return false
+  function forceReconcile() {
+    lastDiscreteSnapshot = null
   }
 
-  function start() {
-    if (running) {
-      attachInput()
-      return true
-    }
-    if (typeof requestAnimationFrame !== 'function') return false
-    running = true
-    attachInput()
+  function getFps() {
+    return fps
+  }
+
+  function resetFps() {
     fpsWindowStarted = 0
     fpsFrameCount = 0
-    requestNextFrame()
-    return true
   }
 
-  function stop() {
-    releaseInput()
-    detachInput()
-    cancelFrame()
-    running = false
+  function getEntityCounts() {
+    return {
+      snapshots: snapshots.length,
+      players: playerNodes.size,
+      bombs: bombNodes.size,
+      powerUps: powerUpNodes.size,
+      explosions: explosionNodes.size
+    }
   }
 
   function destroy() {
-    stop()
     clearNodeCache(playerNodes)
     clearNodeCache(bombNodes)
     clearNodeCache(powerUpNodes)
@@ -1151,50 +803,23 @@ function createGameRuntime(options = {}) {
     dom = null
     currentMap = null
     mapDirty = false
-    gameInitialized = false
-    gameEnded = false
   }
-
-  function setLocalPlayerId(id) {
-    localPlayerId = id === undefined || id === null ? null : String(id)
-    lastDiscreteSnapshot = null
-  }
-
-  function syncInput() {
-    emitInput(currentInputMask, true)
-  }
-
-  function getFps() {
-    return fps
-  }
-
-  function getStats() {
-    return {
-      running,
-      initialized: gameInitialized,
-      ended: gameEnded,
-      fps,
-      snapshots: snapshots.length,
-      players: playerNodes.size,
-      bombs: bombNodes.size,
-      powerUps: powerUpNodes.size,
-      explosions: explosionNodes.size,
-      inputMask: currentInputMask
-    }
-  }
-
-  if (autoStart) start()
 
   return {
-    handleMessage,
-    start,
-    stop,
-    destroy,
-    setLocalPlayerId,
-    syncInput,
+    render,
+    tick,
+    addSnapshot,
+    updateMap,
+    startMatch,
+    setFinalSnapshot,
+    setStatus,
+    showGameOver,
+    forceReconcile,
     getFps,
-    getStats
+    resetFps,
+    getEntityCounts,
+    destroy
   }
 }
 
-export { INPUT_BITS, createGameRuntime }
+export { createGameRenderer }

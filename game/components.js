@@ -1,4 +1,4 @@
-import { h } from '../mini-framework/framework/index.js'
+import { h } from '../framework/index.js'
 import { GamePage } from './game-components.js'
 
 function ConnectionBadge(status) {

@@ -1,4 +1,4 @@
-import { mount, updateDOM, createStore, createRouter } from '../mini-framework/framework/index.js'
+import { mount, updateDOM, createStore, createRouter } from '../framework/index.js'
 import { App } from './components.js'
 import { createGameSocket } from './network.js'
 import { createGameRuntime } from './game-runtime.js'

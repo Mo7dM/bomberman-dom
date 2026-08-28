@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Lobby, cleanNickname, cleanChat } from '../server/lobby.js'
+import { Lobby, cleanNickname, cleanChat } from '../game/server/lobby.js'
 
 class FakeConnection {
   constructor() {

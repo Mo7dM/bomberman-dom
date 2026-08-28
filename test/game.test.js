@@ -11,7 +11,7 @@ import {
   createMap,
   isPermanentWall,
   isSafeSpawnTile
-} from '../server/game.js'
+} from '../game/server/game.js'
 
 const PLAYERS = [
   { id: 'alpha', nickname: 'Alpha' },

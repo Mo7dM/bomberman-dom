@@ -6,9 +6,10 @@ import { acceptWebSocket } from './websocket.js'
 import { Lobby } from './lobby.js'
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
-const projectRoot = path.resolve(currentDirectory, '..')
-const clientRoot = path.join(projectRoot, 'client')
-const frameworkRoot = path.join(projectRoot, 'mini-framework', 'framework')
+const projectRoot = path.resolve(currentDirectory, '..', '..')
+const gameRoot = path.join(projectRoot, 'game')
+const serverRoot = path.join(gameRoot, 'server')
+const frameworkRoot = path.join(projectRoot, 'framework')
 const port = Number.parseInt(process.env.PORT || '8080', 10)
 const lobby = new Lobby()
 
@@ -25,12 +26,14 @@ function resolvePublicFile(urlValue) {
   const url = new URL(urlValue, 'http://localhost')
   const pathname = decodeURIComponent(url.pathname)
 
-  if (pathname === '/') return path.join(clientRoot, 'index.html')
-  if (pathname.startsWith('/client/')) {
-    return resolveInside(clientRoot, pathname.slice('/client/'.length))
+  if (pathname === '/') return path.join(gameRoot, 'index.html')
+  if (pathname.startsWith('/game/')) {
+    const resolved = resolveInside(gameRoot, pathname.slice('/game/'.length))
+    if (resolved && (resolved === serverRoot || resolved.startsWith(serverRoot + path.sep))) return null
+    return resolved
   }
-  if (pathname.startsWith('/mini-framework/framework/')) {
-    return resolveInside(frameworkRoot, pathname.slice('/mini-framework/framework/'.length))
+  if (pathname.startsWith('/framework/')) {
+    return resolveInside(frameworkRoot, pathname.slice('/framework/'.length))
   }
   return null
 }

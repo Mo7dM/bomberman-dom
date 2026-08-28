@@ -1,4 +1,4 @@
-import { h } from '../mini-framework/framework/index.js'
+import { h } from '../framework/index.js'
 
 const PLAYER_COLORS = ['#38bdf8', '#fb7185', '#4ade80', '#c084fc']
 

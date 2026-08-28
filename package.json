@@ -5,10 +5,10 @@
   "type": "module",
   "description": "Multiplayer DOM Bomberman built with the Reboot mini-framework",
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node --watch server/index.js",
+    "start": "node game/server/index.js",
+    "dev": "node --watch game/server/index.js",
     "test": "node --test",
-    "check": "node --check server/index.js && node --check server/websocket.js && node --check server/lobby.js && node --check server/game.js && node --check client/app.js && node --check client/components.js && node --check client/network.js && node --check client/game-components.js && node --check client/game-runtime.js && node --check mini-framework/framework/vdom.js && node --test"
+    "check": "node --check game/server/index.js && node --check game/server/websocket.js && node --check game/server/lobby.js && node --check game/server/game.js && node --check game/app.js && node --check game/components.js && node --check game/network.js && node --check game/game-components.js && node --check game/game-runtime-utils.js && node --check game/game-renderer.js && node --check game/game-runtime.js && node --check framework/vdom.js && node --check framework/store.js && node --check framework/router.js && node --check framework/events.js && node --check framework/index.js && node --test"
   },
   "engines": {
     "node": ">=20"

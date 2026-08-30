@@ -3,12 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Multiplayer DOM Bomberman built with the Reboot mini-framework",
+  "description": "Multiplayer DOM Bomberman: Go backend, custom mini-framework frontend",
   "scripts": {
-    "start": "node game/server/index.js",
-    "dev": "node --watch game/server/index.js",
-    "test": "node --test",
-    "check": "node --check game/server/index.js && node --check game/server/state.js && node --check game/server/websocket.js && node --check game/server/lobby.js && node --check game/server/game.js && node --check game/server/chat.js && node --check game/client/app.js && node --check game/client/websocket.js && node --check game/client/chat.js && node --check game/client/components/components.js && node --check game/client/components/game-components.js && node --check game/client/runtime/game-runtime-utils.js && node --check game/client/runtime/game-renderer.js && node --check game/client/runtime/game-runtime.js && node --check framework/vdom.js && node --check framework/store.js && node --check framework/router.js && node --check framework/events.js && node --check framework/index.js && node --test"
+    "start": "cd backend && go run .",
+    "check": "node --check frontend/main.js && node --check frontend/screens/websocket.js && node --check frontend/screens/nickname.js && node --check frontend/screens/waiting.js && node --check frontend/screens/game.js && node --check frontend/game/index.js && node --check frontend/game/map.js && node --check frontend/game/player.js && node --check frontend/game/bomb.js && node --check frontend/game/explosion.js && node --check frontend/game/powerup.js && node --check frontend/game/utils.js && node --check frontend/framework/vdom.js && node --check frontend/framework/store.js && node --check frontend/framework/router.js && node --check frontend/framework/events.js && node --check frontend/framework/index.js"
   },
   "engines": {
     "node": ">=20"

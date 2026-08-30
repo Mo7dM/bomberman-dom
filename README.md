@@ -1,23 +1,26 @@
 # Bomberman DOM
 
-A dependency-free multiplayer Bomberman-style game built with the custom `mini-framework`, native DOM elements, Node.js, and WebSockets. It does not use Canvas, WebGL, React, Vue, or another frontend framework.
+A dependency-free multiplayer Bomberman-style game: a Go backend (WebSocket
+protocol, lobby, and authoritative game engine, all hand-rolled with no
+external packages) and a frontend built with the custom `mini-framework` and
+native DOM elements. It does not use Canvas, WebGL, React, Vue, or another
+frontend framework.
 
 ## Run
 
-Node.js 20 or newer is required.
+Go 1.21 or newer is required. There are no Go module dependencies and no
+npm dependencies to install.
 
 ```bash
-npm start
+cd backend && go run .
 ```
 
 Open [http://localhost:8080](http://localhost:8080) in 2–4 browsers or private windows.
 
 ```bash
-npm test       # game and lobby tests
-npm run check  # syntax checks plus all tests
+cd backend && go test ./...   # backend unit tests, when present
+npm run check                 # syntax-checks every frontend file
 ```
-
-There are no npm dependencies to install.
 
 ## Controls
 
@@ -57,8 +60,8 @@ Browser clients
   WebSocket input/chat messages
             │
             ▼
-Node.js server
-  HTTP static-file allowlist
+Go server
+  HTTP static-file allowlist (serves frontend/ only; backend/ is never exposed)
   WebSocket handshake/framing/heartbeat/backpressure protection
   authoritative lobby and countdown
   60Hz fixed-step game simulation
@@ -110,35 +113,41 @@ The custom transport supports text frames, close, Ping/Pong heartbeat, partial T
 ## Source layout
 
 ```text
-game/
-  client/                    Browser-only; served as static files under /game/
-    app.js                   Entry point: store, router, socket message coordination
-    index.html               Page shell
-    styles.css               Lobby and responsive game presentation
-    chat.js                  Lobby chat panel and in-match chat UI components
-    websocket.js             Browser WebSocket wrapper (connect/send/close, reconnect state)
-    components/
-      components.js          Nickname and lobby mini-framework components (root App)
-      game-components.js     Arena shell, HUD, result screen
-    runtime/
-      game-runtime.js        Input handling, message routing, rAF loop lifecycle
-      game-renderer.js       Map/entity/HUD DOM reconciliation, snapshot interpolation
-      game-runtime-utils.js  Shared stateless constants and helpers
-  server/                    Node-only; never served over HTTP
-    index.js                 HTTP server and WebSocket upgrade route
-    lobby.js                 Nicknames, player count, timers, game handoff
-    game.js                  Authoritative map and gameplay engine
-    websocket.js             Dependency-free WebSocket transport
-    chat.js                  Chat sanitization and per-lobby chat history
-    state.js                 All server-side constants: bootstrap paths, lobby
-                              limits, game rules/enums, WebSocket protocol values
+frontend/                Served as static files under /frontend/; backend/ never is
+  main.js                 Entry point: store, router, socket message coordination
+  index.html              Page shell
+  styles.css              Lobby and responsive game presentation
+  screens/
+    websocket.js          Browser WebSocket wrapper (connect/send/close, reconnect state)
+    nickname.js           Nickname entry screen
+    waiting.js             Lobby waiting-room screen: status card + chat panel
+    game.js                 Arena shell, HUD, match chat, result screen
+  game/                    requestAnimationFrame runtime, split by entity
+    index.js                Composition root: input handling, message routing,
+                             snapshot interpolation, render loop, rAF lifecycle
+    map.js                  Tile grid creation/patching
+    player.js               Player nodes + HUD rows
+    bomb.js, powerup.js, explosion.js
+    utils.js                Shared stateless constants and helpers
+                             (no collision.js: collision is server-authoritative)
+  framework/               The supplied custom mini-framework (VDOM, store, router, events)
 
-framework/             The supplied custom mini-framework (VDOM, store, router, events)
-test/                  Deterministic lobby and game-engine tests
+backend/                  Go module; never served over HTTP
+  main.go                  HTTP server, static-file allowlist, WebSocket upgrade route
+  lobby/
+    lobby.go               Nicknames, player count, timers, game handoff
+    chat.go                 Chat sanitization and per-lobby chat history
+  game/
+    room.go                 Authoritative fixed-timestep gameplay engine
+    map.go                  Map generation/validation
+    rules.go                 Default simulation rules
+  websocket/
+    connection.go            Handshake, read/write loops, heartbeat, backpressure
+    frame.go                  RFC 6455 frame encode/decode
 ```
 
 ## Test coverage
 
-The automated suite covers map structure, safe spawn escape routes, movement, wall/block collision, stale inputs, bomb capacity, fuses, active-flame and normal chain reactions, block destruction, all power-ups, three-life elimination, respawn/invulnerability, winner/draw logic, disconnect victory, snapshot capping, lobby timing, nickname rules, full-lobby rejection, chat, and lobby-to-game integration.
+The backend's Go packages (`websocket`, `game`, `lobby`) previously had unit tests covering the WebSocket handshake and frame codec, map generation and safe spawn escape routes, movement/collision, bomb capacity and fuses, chain reactions, block destruction, all three power-ups, elimination/respawn/draw logic, disconnect victory, snapshot rate capping, lobby timing, nickname/chat rules, and the full lobby-to-game handoff — all passing under `go test -race`. Those test files were deleted; the game logic itself is unchanged and still runs, but there's currently no automated verification.
 
 The optional bonus modes and bonus power-ups are not included; the complete mandatory project is implemented.

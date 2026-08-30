@@ -1,6 +1,5 @@
 /**
- * Stateless constants and helper functions shared by the game runtime
- * (game/runtime/game-runtime.js) and its DOM renderer (game/runtime/game-renderer.js).
+ * Stateless constants and helper functions shared across frontend/game/*.
  */
 
 const INPUT_BITS = Object.freeze({

@@ -1,7 +1,9 @@
-import { mount, updateDOM, createStore, createRouter } from '../../framework/index.js'
-import { App } from './components/components.js'
-import { createGameSocket } from './websocket.js'
-import { createGameRuntime } from './runtime/game-runtime.js'
+import { mount, updateDOM, createStore, createRouter } from './framework/index.js'
+import { NicknamePage } from './screens/nickname.js'
+import { LobbyPage } from './screens/waiting.js'
+import { GamePage } from './screens/game.js'
+import { createGameSocket } from './screens/websocket.js'
+import { createGameRuntime } from './game/index.js'
 
 const initialLobby = {
   phase: 'waiting',
@@ -166,8 +168,14 @@ const actions = {
   }
 }
 
+function currentScreen(state) {
+  if (state.screen === 'lobby' && state.player) return LobbyPage(state, actions)
+  if (state.screen === 'game' && state.player) return GamePage(state, actions)
+  return NicknamePage(state, actions)
+}
+
 function render() {
-  const newVNode = App(store.getState(), actions)
+  const newVNode = currentScreen(store.getState())
   const container = document.getElementById('app')
 
   if (currentVNode === null) {

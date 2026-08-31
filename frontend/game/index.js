@@ -5,34 +5,9 @@
  * loop, composing the per-entity DOM layers in this folder (map/player/bomb/
  * explosion/powerup). The virtual DOM owns the page shell; this module only
  * owns the arena contents.
- *
- * There is no collision.js here: collision is entirely server-authoritative
- * (see backend/game/room.go) — the client only renders snapshots it's sent.
- *
- * Expected GamePage shell:
- *
- *   #game-arena[data-game-arena]
- *     #game-map[data-game-map]
- *     #game-powerups-layer[data-game-layer="powerups"]
- *     #game-bombs-layer[data-game-layer="bombs"]
- *     #game-explosions-layer[data-game-layer="explosions"]
- *     #game-players-layer[data-game-layer="players"]
- *
- * Optional HUD hooks:
- *
- *   #game-fps[data-game-fps]
- *   #game-status[data-game-status]
- *   #game-over[data-game-over]
- *   #game-hud-list[data-game-hud-list]
- *   [data-player-hud][data-player-id="..."]
- *     [data-hud-name] [data-hud-lives] [data-hud-bombs]
- *     [data-hud-range] [data-hud-speed] [data-hud-status]
  */
 
 import {
-  INPUT_BITS,
-  KEY_BITS,
-  MIN_MOVEMENT_TAP_MS,
   LAYER_SELECTORS,
   MAX_SNAPSHOTS,
   MAX_CLOCK_SAMPLES,
@@ -40,7 +15,6 @@ import {
   finiteNumber,
   readPosition,
   localNow,
-  isTypingTarget,
   setText,
   normalizeMap,
   queryFrom
@@ -50,6 +24,7 @@ import { createPlayerLayer } from './player.js'
 import { createBombLayer } from './bomb.js'
 import { createPowerUpLayer } from './powerup.js'
 import { createExplosionLayer } from './explosion.js'
+import { createInputManager } from './input.js'
 
 function createGameRuntime(options = {}) {
   if (typeof options.send !== 'function') {
@@ -65,16 +40,9 @@ function createGameRuntime(options = {}) {
 
   let localPlayerId = options.localPlayerId == null ? null : String(options.localPlayerId)
   let running = false
-  let inputAttached = false
   let gameInitialized = false
   let gameEnded = false
   let frameHandle = null
-  let inputSequence = 0
-  let currentInputMask = 0
-  let lastAttemptedInputMask = 0
-  let pressedCodes = new Set()
-  let movementInputStartedAt = null
-  let inputReleaseTimer = null
 
   let dom = null
   let snapshots = []
@@ -92,6 +60,12 @@ function createGameRuntime(options = {}) {
   const bombLayer = createBombLayer()
   const powerUpLayer = createPowerUpLayer()
   const explosionLayer = createExplosionLayer()
+
+  const inputManager = createInputManager({
+    sendInput: options.send,
+    isInitialized: () => gameInitialized,
+    isEnded: () => gameEnded
+  })
 
   function clearDomReferences() {
     playerLayer.clearCache()
@@ -293,10 +267,6 @@ function createGameRuntime(options = {}) {
     render(timestamp)
   }
 
-  function setStatus(text) {
-    if (bindDom()) setText(dom.status, text)
-  }
-
   function showGameOver(message) {
     if (!bindDom()) return
     const winner = message?.winner
@@ -376,127 +346,10 @@ function createGameRuntime(options = {}) {
     requestNextFrame()
   }
 
-  function calculateInputMask() {
-    let mask = 0
-    pressedCodes.forEach(code => {
-      mask |= KEY_BITS[code] || 0
-    })
-    return mask
-  }
-
-  function emitInput(mask, force = false) {
-    const previousMovementMask = currentInputMask & 0x0f
-    const nextMovementMask = mask & 0x0f
-    currentInputMask = mask
-    if (previousMovementMask === 0 && nextMovementMask !== 0) {
-      movementInputStartedAt = localNow()
-    } else if (previousMovementMask !== 0 && nextMovementMask === 0) {
-      movementInputStartedAt = null
-    }
-    if (!force && mask === lastAttemptedInputMask) return
-    lastAttemptedInputMask = mask
-    inputSequence += 1
-
-    try {
-      options.send({ type: 'input', seq: inputSequence, keys: mask })
-    } catch {
-      // Network status is owned by the caller. Input events must never break
-      // the animation loop when a socket closes between two frames.
-    }
-  }
-
-  function handleKeyDown(event) {
-    const bit = KEY_BITS[event.code]
-    if (!bit || !gameInitialized || gameEnded || isTypingTarget(event.target)) return
-    if (event.ctrlKey || event.metaKey || event.altKey) return
-    event.preventDefault()
-    if (inputReleaseTimer !== null && bit !== INPUT_BITS.BOMB) {
-      clearTimeout(inputReleaseTimer)
-      inputReleaseTimer = null
-    }
-    pressedCodes.add(event.code)
-    const nextMask = calculateInputMask()
-    const latchedMovement = inputReleaseTimer === null ? 0 : currentInputMask & 0x0f
-    emitInput(nextMask | latchedMovement)
-  }
-
-  function handleKeyUp(event) {
-    const bit = KEY_BITS[event.code]
-    if (!bit) return
-    if (pressedCodes.has(event.code)) event.preventDefault()
-    pressedCodes.delete(event.code)
-    const nextMask = calculateInputMask()
-    const movementReleased = bit !== INPUT_BITS.BOMB && (nextMask & 0x0f) === 0
-    const heldForMs = movementInputStartedAt === null
-      ? MIN_MOVEMENT_TAP_MS
-      : localNow() - movementInputStartedAt
-    const remainingTapMs = Math.max(0, MIN_MOVEMENT_TAP_MS - heldForMs)
-    if (movementReleased && remainingTapMs > 0) {
-      if (inputReleaseTimer !== null) clearTimeout(inputReleaseTimer)
-      inputReleaseTimer = setTimeout(() => {
-        inputReleaseTimer = null
-        emitInput(calculateInputMask())
-      }, remainingTapMs)
-    } else {
-      const latchedMovement = inputReleaseTimer === null ? 0 : currentInputMask & 0x0f
-      emitInput(nextMask | latchedMovement)
-    }
-  }
-
-  function releaseInput(sendToServer = true) {
-    if (inputReleaseTimer !== null) {
-      clearTimeout(inputReleaseTimer)
-      inputReleaseTimer = null
-    }
-    const hadInput = pressedCodes.size > 0 || currentInputMask !== 0
-    pressedCodes.clear()
-    if (!hadInput) return
-    if (sendToServer) emitInput(0)
-    else {
-      currentInputMask = 0
-      lastAttemptedInputMask = 0
-      movementInputStartedAt = null
-    }
-  }
-
-  function handleVisibilityChange() {
-    if (typeof document !== 'undefined' && document.hidden) releaseInput()
-  }
-
-  function attachInput() {
-    if (inputAttached || typeof window === 'undefined') return
-    window.addEventListener('keydown', handleKeyDown, { passive: false })
-    window.addEventListener('keyup', handleKeyUp, { passive: false })
-    window.addEventListener('blur', releaseInput)
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleVisibilityChange)
-    }
-    inputAttached = true
-  }
-
-  function detachInput() {
-    if (!inputAttached || typeof window === 'undefined') return
-    window.removeEventListener('keydown', handleKeyDown)
-    window.removeEventListener('keyup', handleKeyUp)
-    window.removeEventListener('blur', releaseInput)
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-    }
-    inputAttached = false
-  }
-
   function resetForGame(message) {
     gameInitialized = true
     gameEnded = false
-    if (inputReleaseTimer !== null) {
-      clearTimeout(inputReleaseTimer)
-      inputReleaseTimer = null
-    }
-    pressedCodes.clear()
-    currentInputMask = 0
-    lastAttemptedInputMask = 0
-    movementInputStartedAt = null
-    inputSequence = 0
+    inputManager.reset()
 
     const id = message?.localPlayerId ?? message?.playerId
     if (id !== undefined && id !== null) localPlayerId = String(id)
@@ -508,10 +361,10 @@ function createGameRuntime(options = {}) {
 
   function finishGame(message) {
     gameEnded = true
-    releaseInput(false)
+    inputManager.release(false)
     setFinalSnapshot(message?.state)
     showGameOver(message)
-    detachInput()
+    inputManager.detach()
     cancelFrame()
     running = false
   }
@@ -552,12 +405,12 @@ function createGameRuntime(options = {}) {
 
   function start() {
     if (running) {
-      attachInput()
+      inputManager.attach()
       return true
     }
     if (typeof requestAnimationFrame !== 'function') return false
     running = true
-    attachInput()
+    inputManager.attach()
     fpsWindowStarted = 0
     fpsFrameCount = 0
     requestNextFrame()
@@ -565,8 +418,8 @@ function createGameRuntime(options = {}) {
   }
 
   function stop() {
-    releaseInput()
-    detachInput()
+    inputManager.release(true)
+    inputManager.detach()
     cancelFrame()
     running = false
   }
@@ -590,7 +443,7 @@ function createGameRuntime(options = {}) {
   }
 
   function syncInput() {
-    emitInput(currentInputMask, true)
+    inputManager.syncInput()
   }
 
   function getFps() {
@@ -602,7 +455,7 @@ function createGameRuntime(options = {}) {
       running,
       initialized: gameInitialized,
       ended: gameEnded,
-      inputMask: currentInputMask,
+      inputMask: inputManager.getMask(),
       snapshots: snapshots.length,
       players: playerLayer.getCount(),
       bombs: bombLayer.getCount(),
@@ -626,4 +479,4 @@ function createGameRuntime(options = {}) {
   }
 }
 
-export { INPUT_BITS, createGameRuntime }
+export { createGameRuntime }

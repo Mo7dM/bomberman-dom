@@ -101,7 +101,7 @@ function GameChat(state, actions) {
   ])
 }
 
-function ResultOverlay(result, localPlayerId) {
+function ResultOverlay(result, localPlayerId, actions) {
   if (!result) return null
   const won = result.winnerId && result.winnerId === localPlayerId
   const title = result.draw ? 'Draw!' : won ? 'You won!' : `${result.winnerNickname || 'A rival'} wins`
@@ -109,14 +109,19 @@ function ResultOverlay(result, localPlayerId) {
     ? 'No bombers survived the final blast.'
     : won
       ? 'You are the last bomber standing.'
-      : 'You fought well. Restart the server to open a fresh lobby.'
+      : 'You fought well. Ready for a rematch?'
 
   return h('div', { class: 'game-result', role: 'dialog', 'aria-modal': 'true' }, [
     h('div', { class: 'game-result__card panel' }, [
       h('span', { class: 'game-result__icon', 'aria-hidden': 'true' }, [won ? '🏆' : result.draw ? '💥' : '☠️']),
       h('p', { class: 'eyebrow' }, ['MATCH OVER']),
       h('h1', {}, [title]),
-      h('p', { class: 'muted' }, [detail])
+      h('p', { class: 'muted' }, [detail]),
+      h('button', {
+        type: 'button',
+        class: 'game-result__restart',
+        onClick: () => actions.restartGame()
+      }, ['Back to Lobby'])
     ])
   ])
 }
@@ -157,7 +162,7 @@ function GamePage(state, actions) {
         GameChat(state, actions)
       ])
     ]),
-    ResultOverlay(state.gameResult, state.player.id)
+    ResultOverlay(state.gameResult, state.player.id, actions)
   ])
 }
 

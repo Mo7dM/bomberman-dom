@@ -86,14 +86,20 @@ const gameSocket = createGameSocket({
       gameRuntime?.setLocalPlayerId(message.player.id)
       router.navigate('/lobby')
     } else if (message.type === 'lobby_state') {
+      const state = store.getState()
+      const returningToLobby = state.screen === 'game' && state.gameResult && message.phase !== 'started'
       store.setState({
         lobby: {
           phase: message.phase,
           players: message.players,
           maxPlayers: message.maxPlayers,
           remainingSeconds: message.remainingSeconds
-        }
+        },
+        ...(returningToLobby ? { game: null, gameResult: null } : {})
       })
+      if (returningToLobby) router.navigate('/lobby')
+    } else if (message.type === 'chat_cleared') {
+      store.setState({ messages: [] })
     } else if (message.type === 'chat') {
       const messages = store.getState().messages
       store.setState({ messages: [...messages.slice(-99), message.message] })
@@ -122,6 +128,7 @@ const gameSocket = createGameSocket({
         }
       })
     } else if (message.type === 'error') {
+      if (message.code === 'restart_not_allowed') return
       pendingNickname = ''
       store.setState({ error: message.message, joining: false })
     }
@@ -165,6 +172,10 @@ const actions = {
     if (gameSocket.send({ type: 'chat', text })) {
       store.setState({ chatDraft: '' })
     }
+  },
+
+  restartGame() {
+    gameSocket.send({ type: 'restart' })
   }
 }
 

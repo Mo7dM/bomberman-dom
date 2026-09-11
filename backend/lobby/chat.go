@@ -68,3 +68,7 @@ func (c *ChatLog) remember(message ChatMessage) {
 		c.history = c.history[len(c.history)-50:]
 	}
 }
+
+func (c *ChatLog) clear() {
+	c.history = nil
+}

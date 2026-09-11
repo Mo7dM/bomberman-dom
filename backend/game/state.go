@@ -81,6 +81,13 @@ func (g *GameRoom) Snapshot() map[string]interface{} {
 	return g.snapshotLocked()
 }
 
+// Phase reports the room's lifecycle state: "ready", "running", or "ended".
+func (g *GameRoom) Phase() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.phase
+}
+
 func (g *GameRoom) publicPlayers() []map[string]interface{} {
 	result := make([]map[string]interface{}, 0, len(g.playerOrder))
 	for _, id := range g.playerOrder {

@@ -123,6 +123,53 @@ func (l *Lobby) StartGame() bool {
 	return true
 }
 
+// Restart ends a finished match and sends every still-connected player back
+// to the waiting room — it does not start a new match itself. From there the
+// normal lobby timing (updateLobbyTiming) takes over, just as it would for
+// any other group of joined players: an immediate countdown if the room is
+// full, a short wait otherwise. Any joined player may trigger it once the
+// current match has ended; requesting it early is rejected.
+func (l *Lobby) Restart(session *Session) {
+	l.mu.Lock()
+	if !session.Joined {
+		l.mu.Unlock()
+		l.sendError(session, "not_joined", "Join the lobby before restarting.")
+		return
+	}
+	activeGame := l.game
+	l.mu.Unlock()
+
+	if activeGame == nil || activeGame.Phase() != "ended" {
+		l.sendError(session, "restart_not_allowed", "The match must finish before restarting.")
+		return
+	}
+
+	l.mu.Lock()
+	l.game = nil
+	l.phase = "waiting"
+	l.deadline = nil
+	l.lastBroadcastSecond = nil
+	l.mu.Unlock()
+
+	activeGame.Destroy()
+	l.clearChat()
+	l.addSystemMessage("Back to the lobby — waiting for players…")
+	l.updateLobbyTiming()
+	l.broadcastState(true)
+}
+
+// clearChat wipes the chat history and tells every connected client to clear
+// its own local chat log, so a rematch starts with an empty chat instead of
+// carrying over the previous match's messages.
+func (l *Lobby) clearChat() {
+	l.mu.Lock()
+	l.chatLog.clear()
+	recipients := l.connectedPlayersLocked()
+	l.mu.Unlock()
+
+	broadcastTo(recipients, "chat_cleared", map[string]interface{}{"type": "chat_cleared"})
+}
+
 func (l *Lobby) addSystemMessage(text string) {
 	l.mu.Lock()
 	message := l.chatLog.createSystemMessage(text)

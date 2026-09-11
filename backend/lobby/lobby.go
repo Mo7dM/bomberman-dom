@@ -197,6 +197,8 @@ func (l *Lobby) handleMessage(session *Session, raw string) {
 		l.join(session, msg.Nickname)
 	case msg.Type == "chat":
 		l.chat(session, msg.Text)
+	case msg.Type == "restart":
+		l.Restart(session)
 	case gameStarted && (msg.Type == "input" || msg.Type == "place_bomb"):
 		l.routeGameMessage(session, msg, activeGame)
 	default:

@@ -320,6 +320,7 @@ kbd { min-width: 1.7rem; padding: 0.22rem 0.38rem; border: 1px solid #475569; bo
 .game-result__card { width: min(520px, 100%); padding: 2.75rem; text-align: center; }
 .game-result__icon { display: block; margin-bottom: 0.75rem; font-size: 4rem; }
 .game-result h1 { font-size: clamp(2rem, 7vw, 4rem); }
+.game-result__restart { margin-top: 1.5rem; padding: 0.75rem 2rem; font-size: 1rem; }
 .game-loading { min-height: 100vh; display: grid; place-items: center; }
 .game-loading .panel { width: min(560px, 100%); padding: 3rem; text-align: center; }
 .game-loading__bomb { display: block; font-size: 4rem; animation: bombPulse 520ms ease-in-out infinite alternate; }
